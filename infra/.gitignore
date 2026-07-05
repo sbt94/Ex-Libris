@@ -1,0 +1,12 @@
+node_modules/
+dist/
+cdk.out/
+cdk.context.json
+local-config.json
+env.json
+reminder-out.json
+test-reminder.ps1
+*.js
+*.d.ts
+!bin/**
+!lib/**
