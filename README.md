@@ -430,6 +430,7 @@ Cognito emails a temporary password. First login prompts to set a permanent one 
 - No PITR, no X-Ray, no WAF, no Cognito Advanced Security.
 - `@aws-sdk/*` external in Lambda bundles — smaller, faster cold starts.
 - SES kept in sandbox — no cost, sufficient for owner-only reminders.
+- Every resource tagged `project=ex-libris` — enables the tag-scoped budget and per-project cost attribution in Cost Explorer.
 
 ### Attack math — worst case
 
@@ -443,11 +444,17 @@ Assume every defense has fallen except the API Gateway throttle. Attacker has a 
 | API Gateway | 864K × $1.00 / 1M | $0.86 |
 | **Sustained daily cost** | | **~$2.11** |
 
-Budget alerts:
-- Actual @ 50% of $2 = $1 → email at ~12 h in.
-- Actual @ 80% of $2 = $1.60 → email at ~19 h.
-- Actual @ 100% = $2 → email at ~24 h.
-- Forecast @ 100% — usually earliest of the four, once the daily rate is established.
+Budget alerts (two budgets, different scopes):
+- **`ex-libris-project`** ($2/mo) — filtered to resources tagged `project=ex-libris`, so only this app's spend counts. Actual @ 50/80/100% + forecast @ 100%.
+- **`account-monthly`** (default $10/mo, configurable via `accountBudgetLimit` in `local-config.json`) — account-wide safety net that catches everything, including your other projects. Actual @ 80/100% + forecast @ 100%.
+
+For the attack scenario above: the project budget's 50% tripwire ($1) emails you ~12 h in.
+
+**One-time setup for the tag filter** — the `project` tag must be activated as a cost-allocation tag before AWS billing attributes costs to it:
+```powershell
+aws ce update-cost-allocation-tags-status --cost-allocation-tags-status TagKey=project,Status=Active
+```
+The tag only appears in the Cost Explorer console/API up to 24 h *after* a tagged resource has accrued cost, so run this the day after your first tagged deploy if it errors with "tag not found". Costs are attributed from activation forward — not retroactively.
 
 Realistic worst-case exposure before human intervention: **$1–$3**. Then `cdk destroy` or Cognito user deletion cuts the loop.
 

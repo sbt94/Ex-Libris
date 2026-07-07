@@ -25,6 +25,8 @@ export interface ExLibrisStackProps extends cdk.StackProps {
   callbackUrls: string[];
   logoutUrls: string[];
   billingAlarmEmail?: string;
+  // Account-wide safety-net budget ceiling in USD (default 10).
+  accountBudgetLimit?: number;
   // Phase 3 — SES sender for reminder digests. Skipped entirely if unset.
   senderEmail?: string;
   remindDaysBefore?: number;
@@ -247,58 +249,60 @@ export class ExLibrisStack extends cdk.Stack {
     route(apigw.HttpMethod.POST, "/books/{id}/return", returnFn);
 
     // ---------- Layered budget alarms ----------
-    // $2 monthly budget with tripwires at 50/80/100% actual AND 100% forecast.
-    // Four separate emails as you climb — you find out about a problem hours,
-    // not days, after it starts.
+    // Two budgets with distinct scopes:
+    //   1. ex-libris-project — $2/mo, filtered to resources tagged
+    //      project=ex-libris. Only THIS app's spend counts. The tag must be
+    //      activated as a cost-allocation tag once (see README) before the
+    //      filter matches anything.
+    //   2. account-monthly — account-wide safety net (default $10/mo). Catches
+    //      everything, including other projects in this account.
+    // New logical IDs + new budget names on purpose: updating an existing
+    // AWS::Budgets::Budget in place trips a CloudFormation "same name,
+    // different internalId" bug; create-then-delete sidesteps it.
     if (props.billingAlarmEmail) {
       const subscriber = [
         { subscriptionType: "EMAIL", address: props.billingAlarmEmail },
       ];
-      new budgets.CfnBudget(this, "MonthlyBudget", {
+      const tiered = (thresholds: { type: "ACTUAL" | "FORECASTED"; pct: number }[]) =>
+        thresholds.map((t) => ({
+          notification: {
+            notificationType: t.type,
+            comparisonOperator: "GREATER_THAN",
+            threshold: t.pct,
+            thresholdType: "PERCENTAGE",
+          },
+          subscribers: subscriber,
+        }));
+
+      new budgets.CfnBudget(this, "ProjectBudget", {
         budget: {
-          budgetName: "ex-libris-monthly",
+          budgetName: "ex-libris-project",
           budgetType: "COST",
           timeUnit: "MONTHLY",
           budgetLimit: { amount: 2, unit: "USD" },
+          // user: prefix = user-defined tag; format is "user:<key>$<value>".
+          costFilters: { TagKeyValue: ["user:project$ex-libris"] },
         },
-        notificationsWithSubscribers: [
-          {
-            notification: {
-              notificationType: "ACTUAL",
-              comparisonOperator: "GREATER_THAN",
-              threshold: 50,
-              thresholdType: "PERCENTAGE",
-            },
-            subscribers: subscriber,
-          },
-          {
-            notification: {
-              notificationType: "ACTUAL",
-              comparisonOperator: "GREATER_THAN",
-              threshold: 80,
-              thresholdType: "PERCENTAGE",
-            },
-            subscribers: subscriber,
-          },
-          {
-            notification: {
-              notificationType: "ACTUAL",
-              comparisonOperator: "GREATER_THAN",
-              threshold: 100,
-              thresholdType: "PERCENTAGE",
-            },
-            subscribers: subscriber,
-          },
-          {
-            notification: {
-              notificationType: "FORECASTED",
-              comparisonOperator: "GREATER_THAN",
-              threshold: 100,
-              thresholdType: "PERCENTAGE",
-            },
-            subscribers: subscriber,
-          },
-        ],
+        notificationsWithSubscribers: tiered([
+          { type: "ACTUAL", pct: 50 },
+          { type: "ACTUAL", pct: 80 },
+          { type: "ACTUAL", pct: 100 },
+          { type: "FORECASTED", pct: 100 },
+        ]),
+      });
+
+      new budgets.CfnBudget(this, "AccountBudget", {
+        budget: {
+          budgetName: "account-monthly",
+          budgetType: "COST",
+          timeUnit: "MONTHLY",
+          budgetLimit: { amount: props.accountBudgetLimit ?? 10, unit: "USD" },
+        },
+        notificationsWithSubscribers: tiered([
+          { type: "ACTUAL", pct: 80 },
+          { type: "ACTUAL", pct: 100 },
+          { type: "FORECASTED", pct: 100 },
+        ]),
       });
     }
     // ---------- Reminders (SES + Scheduler) ----------

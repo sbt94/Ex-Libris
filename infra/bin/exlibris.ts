@@ -29,6 +29,13 @@ const remindDaysBefore = ctx<number>("remindDaysBefore");
 const overdueCadenceDays = ctx<number>("overdueCadenceDays");
 const scheduleCron = ctx<string>("scheduleCron");
 const scheduleTimezone = ctx<string>("scheduleTimezone");
+const accountBudgetLimit = ctx<number>("accountBudgetLimit");
+
+// Tag every resource in the app. This flows to all taggable resources (Lambda,
+// DDB, S3, CloudFront, Cognito, log groups, ...) and is the basis for the
+// tag-scoped project budget. Costs are attributed to the tag only from the
+// moment the resource carries it — history is not retroactive.
+cdk.Tags.of(app).add("project", "ex-libris");
 
 if (!hostedUiPrefix) {
   throw new Error(
@@ -47,4 +54,5 @@ new ExLibrisStack(app, "ExLibrisStack", {
   overdueCadenceDays,
   scheduleCron,
   scheduleTimezone,
+  accountBudgetLimit,
 });
