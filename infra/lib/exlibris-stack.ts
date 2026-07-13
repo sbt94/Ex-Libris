@@ -291,7 +291,7 @@ export class ExLibrisStack extends cdk.Stack {
         ]),
       });
 
-      new budgets.CfnBudget(this, "AccountBudget", {
+      const accountBudget = new budgets.CfnBudget(this, "AccountBudget", {
         budget: {
           budgetName: "account-monthly",
           budgetType: "COST",
@@ -304,6 +304,9 @@ export class ExLibrisStack extends cdk.Stack {
           { type: "FORECASTED", pct: 100 },
         ]),
       });
+      // Account-wide budget watches ALL projects — the app-wide
+      // project=ex-libris tag would mislabel it as owned by this project.
+      cdk.Tags.of(accountBudget).remove("project");
     }
     // ---------- Reminders (SES + Scheduler) ----------
     // Only wired up if a senderEmail is provided. Skips silently otherwise so
