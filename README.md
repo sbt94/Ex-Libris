@@ -444,9 +444,10 @@ Assume every defense has fallen except the API Gateway throttle. Attacker has a 
 | API Gateway | 864K × $1.00 / 1M | $0.86 |
 | **Sustained daily cost** | | **~$2.11** |
 
-Budget alerts (two budgets, different scopes):
+Budget alerts:
 - **`ex-libris-project`** ($2/mo) — filtered to resources tagged `project=ex-libris`, so only this app's spend counts. Actual @ 50/80/100% + forecast @ 100%.
-- **`account-monthly`** (default $10/mo, configurable via `accountBudgetLimit` in `local-config.json`) — account-wide safety net that catches everything, including your other projects. Actual @ 80/100% + forecast @ 100%.
+
+An account-wide safety-net budget (catching everything, including other projects) is a good companion to this, but it's an account concern rather than an app concern — this stack used to own one and it was moved to a dedicated account-infrastructure repo.
 
 For the attack scenario above: the project budget's 50% tripwire ($1) emails you ~12 h in.
 

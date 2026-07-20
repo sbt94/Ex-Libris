@@ -25,8 +25,6 @@ export interface ExLibrisStackProps extends cdk.StackProps {
   callbackUrls: string[];
   logoutUrls: string[];
   billingAlarmEmail?: string;
-  // Account-wide safety-net budget ceiling in USD (default 10).
-  accountBudgetLimit?: number;
   // Phase 3 — SES sender for reminder digests. Skipped entirely if unset.
   senderEmail?: string;
   remindDaysBefore?: number;
@@ -248,17 +246,14 @@ export class ExLibrisStack extends cdk.Stack {
     route(apigw.HttpMethod.POST, "/books/{id}/extend", extendFn);
     route(apigw.HttpMethod.POST, "/books/{id}/return", returnFn);
 
-    // ---------- Layered budget alarms ----------
-    // Two budgets with distinct scopes:
-    //   1. ex-libris-project — $2/mo, filtered to resources tagged
-    //      project=ex-libris. Only THIS app's spend counts. The tag must be
-    //      activated as a cost-allocation tag once (see README) before the
-    //      filter matches anything.
-    //   2. account-monthly — account-wide safety net (default $10/mo). Catches
-    //      everything, including other projects in this account.
-    // New logical IDs + new budget names on purpose: updating an existing
-    // AWS::Budgets::Budget in place trips a CloudFormation "same name,
-    // different internalId" bug; create-then-delete sidesteps it.
+    // ---------- Project budget alarm ----------
+    // ex-libris-project — $2/mo, filtered to resources tagged
+    // project=ex-libris. Only THIS app's spend counts. The tag must be
+    // activated as a cost-allocation tag once (see README) before the
+    // filter matches anything.
+    // The account-wide safety net (`account-monthly`) used to live here too;
+    // moved to the separate aws-management repo (AccountBaselineStack) on
+    // 2026-07-20 — account concerns don't belong to one app's stack.
     if (props.billingAlarmEmail) {
       const subscriber = [
         { subscriptionType: "EMAIL", address: props.billingAlarmEmail },
@@ -274,6 +269,9 @@ export class ExLibrisStack extends cdk.Stack {
           subscribers: subscriber,
         }));
 
+      // Historical note: updating an AWS::Budgets::Budget in place trips a
+      // CloudFormation "same name, different internalId" bug; if this budget
+      // ever needs structural changes, create-then-delete under a new name.
       new budgets.CfnBudget(this, "ProjectBudget", {
         budget: {
           budgetName: "ex-libris-project",
@@ -290,23 +288,6 @@ export class ExLibrisStack extends cdk.Stack {
           { type: "FORECASTED", pct: 100 },
         ]),
       });
-
-      const accountBudget = new budgets.CfnBudget(this, "AccountBudget", {
-        budget: {
-          budgetName: "account-monthly",
-          budgetType: "COST",
-          timeUnit: "MONTHLY",
-          budgetLimit: { amount: props.accountBudgetLimit ?? 10, unit: "USD" },
-        },
-        notificationsWithSubscribers: tiered([
-          { type: "ACTUAL", pct: 80 },
-          { type: "ACTUAL", pct: 100 },
-          { type: "FORECASTED", pct: 100 },
-        ]),
-      });
-      // Account-wide budget watches ALL projects — the app-wide
-      // project=ex-libris tag would mislabel it as owned by this project.
-      cdk.Tags.of(accountBudget).remove("project");
     }
     // ---------- Reminders (SES + Scheduler) ----------
     // Only wired up if a senderEmail is provided. Skips silently otherwise so

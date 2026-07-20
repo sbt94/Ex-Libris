@@ -1,6 +1,5 @@
 {
   "hostedUiPrefix": "exlibris-<yourname>",
   "billingAlarmEmail": "you@example.com",
-  "senderEmail": "you@example.com",
-  "accountBudgetLimit": 10
+  "senderEmail": "you@example.com"
 }

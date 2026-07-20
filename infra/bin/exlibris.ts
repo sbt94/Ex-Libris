@@ -29,7 +29,6 @@ const remindDaysBefore = ctx<number>("remindDaysBefore");
 const overdueCadenceDays = ctx<number>("overdueCadenceDays");
 const scheduleCron = ctx<string>("scheduleCron");
 const scheduleTimezone = ctx<string>("scheduleTimezone");
-const accountBudgetLimit = ctx<number>("accountBudgetLimit");
 
 // Tag every resource in the app. This flows to all taggable resources (Lambda,
 // DDB, S3, CloudFront, Cognito, log groups, ...) and is the basis for the
@@ -54,5 +53,4 @@ new ExLibrisStack(app, "ExLibrisStack", {
   overdueCadenceDays,
   scheduleCron,
   scheduleTimezone,
-  accountBudgetLimit,
 });
